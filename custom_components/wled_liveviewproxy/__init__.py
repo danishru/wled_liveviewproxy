@@ -31,10 +31,11 @@ async def async_setup_entry(hass: HomeAssistant, config_entry):
     _LOGGER.debug(f"[{entry_id}] async_setup_entry: Device registered in Device Registry.")
 
     # Инициализируем хранилище состояний для этой записи
-    domain_data.setdefault("connections", {})[entry_id] = {
-        "wled_ws": None,
-        "wled_task": None,
-        "client_ws_list": [],
+    domain_data[entry_id] = {
+        "entry_id": entry_id,
+        "wled_ip": config_data.get("wled_ip"),
+        "device_state": {},
+        "connections": {"wled_ws": None, "wled_task": None, "client_ws_list": []},
     }
     _LOGGER.debug(f"[{entry_id}] async_setup_entry: Initialized connections storage.")
 
@@ -110,15 +111,17 @@ async def async_unload_entry(hass: HomeAssistant, config_entry):
         _LOGGER.debug(f"[{entry_id}] async_unload_entry: Unloaded platform: {platform}")
     
     if unload_ok:
+        from .views import shutdown_preview
+
+        if entry := domain_data.get(entry_id):
+            await shutdown_preview(entry)
+            domain_data.pop(entry_id, None)
         if "coordinator" in domain_data and entry_id in domain_data["coordinator"]:
             coordinator = domain_data["coordinator"][entry_id]
             _LOGGER.debug(f"[{entry_id}] async_unload_entry: Shutting down coordinator.")
             await coordinator.async_shutdown()  # Ждем завершения shutdown
             del domain_data["coordinator"][entry_id]
             _LOGGER.debug(f"[{entry_id}] async_unload_entry: Coordinator removed.")
-        if "connections" in domain_data and entry_id in domain_data["connections"]:
-            del domain_data["connections"][entry_id]
-            _LOGGER.debug(f"[{entry_id}] async_unload_entry: Connections removed.")
         if "configs" in domain_data and entry_id in domain_data["configs"]:
             del domain_data["configs"][entry_id]
             _LOGGER.debug(f"[{entry_id}] async_unload_entry: Configurations removed.")
